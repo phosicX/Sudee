@@ -1,0 +1,1530 @@
+openapi: 3.1.0
+info:
+  title: Sudee API
+  version: 0.1.0
+  description: |
+    Sudee（速递）同城即时配送平台 v0.1 的 HTTP 接口契约。
+
+    通用约定：
+    - 基础路径 `/api/v1`，本地后端 `http://127.0.0.1:1221`，前端开发服务器 `http://127.0.0.1:1220` 并将 `/api` 代理到后端。
+    - 成功：HTTP 200，响应体 `{ "code": "OK", "message": "success", "data": ... }`。
+    - 失败：使用对应 HTTP 状态码，响应体 `{ "code": "ERROR_CODE", "message": "可展示的中文提示", "data": null }`。
+    - 时间格式 `yyyy-MM-dd HH:mm:ss`（Asia/Shanghai）；金额单位为整数“分”。
+    - 除注册、登录、区域列表外，所有接口需要 `Authorization: Bearer <JWT>`。
+    - 错误码含义与完整清单见 `docs/spec/product-spec.md` 第 7.2 节。
+servers:
+  - url: http://127.0.0.1:1221
+    description: 后端本地开发地址
+  - url: http://127.0.0.1:1220
+    description: 前端本地开发地址（/api 代理到后端）
+tags:
+  - name: Auth
+    description: 注册、登录、当前用户
+  - name: Districts
+    description: 区域（模拟距离用）
+  - name: Orders
+    description: 订单的询价、创建、查询与寄件人操作
+  - name: Riders
+    description: 订单大厅、抢单、取件、送达与骑手收益
+  - name: Admin
+    description: 管理员治理与统计
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: 注册账号
+      description: |
+        注册寄件人或骑手，禁止注册管理员。注册成功后直接返回 token 与用户信息（自动登录）。
+        - `role = SENDER` 时必须传入 `senderType`（`INDIVIDUAL` 或 `MERCHANT`）。
+        - `role = RIDER` 时不得传入 `senderType`，新账号 `riderStatus = PENDING`。
+      operationId: register
+      security: []
+      x-error-codes: [VALIDATION_ERROR, PHONE_ALREADY_REGISTERED, INTERNAL_ERROR]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              phone: '13800000005'
+              password: '123456'
+              nickname: '新用户'
+              role: SENDER
+              senderType: INDIVIDUAL
+      responses:
+        '200':
+          description: 注册成功并自动登录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录
+      description: 使用手机号与密码登录，返回 JWT 与用户信息。待审核或被拒绝的骑手也可以登录，只是不能访问订单大厅。
+      operationId: login
+      security: []
+      x-error-codes: [VALIDATION_ERROR, INVALID_CREDENTIALS, ACCOUNT_DISABLED, INTERNAL_ERROR]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              phone: '13800000001'
+              password: '123456'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '403':
+          $ref: '#/components/responses/AccountDisabled'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前用户信息
+      description: 返回 JWT 对应的用户信息；前端启动时用它恢复登录态。
+      operationId: getMe
+      x-error-codes: [UNAUTHORIZED, ACCOUNT_DISABLED, INTERNAL_ERROR]
+      responses:
+        '200':
+          description: 当前用户信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/districts:
+    get:
+      tags: [Districts]
+      summary: 区域列表
+      description: 返回全部预置区域（id 与名称），供寄件人下单时选择取件区域与收件区域。公开接口。
+      operationId: listDistricts
+      security: []
+      x-error-codes: [INTERNAL_ERROR]
+      responses:
+        '200':
+          description: 区域列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DistrictListResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/quote:
+    post:
+      tags: [Orders]
+      summary: 询价
+      description: |
+        仅寄件人可调用。根据取件区域、收件区域与重量计算模拟距离与费用，不创建订单。
+        计价规则见 `docs/spec/product-spec.md` 第 6.1 节。
+      operationId: quoteOrder
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, DISTRICT_NOT_FOUND, INTERNAL_ERROR]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteRequest'
+            example:
+              pickupDistrictId: 1
+              deliveryDistrictId: 2
+              weightKg: 6.5
+      responses:
+        '200':
+          description: 询价结果（不落库）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuoteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders:
+    post:
+      tags: [Orders]
+      summary: 创建订单
+      description: |
+        仅寄件人可调用。服务端按同一计价规则重新计算并冻结 `distanceKm`、`distanceFee`、`weightFee`、`totalAmount`，
+        忽略客户端传入的任何金额。创建后订单状态为 `PENDING_PAYMENT`、支付状态为 `UNPAID`。
+      operationId: createOrder
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, DISTRICT_NOT_FOUND, INTERNAL_ERROR]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+            example:
+              pickupDistrictId: 1
+              pickupAddress: '中心区人民路 88 号'
+              pickupContact: '张三'
+              pickupPhone: '13800000001'
+              deliveryDistrictId: 2
+              deliveryAddress: '东城区建设街 12 号'
+              receiverName: '李四'
+              receiverPhone: '13900000001'
+              itemCategory: DOCUMENT
+              itemDescription: '合同文件一份'
+              weightKg: 1.2
+              expectedPickupTime: '2026-01-01 12:30:00'
+              note: '请轻拿轻放'
+      responses:
+        '200':
+          description: 订单创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Orders]
+      summary: 我的订单列表
+      description: |
+        寄件人返回自己的订单；骑手返回已抢到的订单；管理员请使用 `/api/v1/admin/orders`。
+        按创建时间倒序。支持按状态过滤与分页。
+      operationId: listOrders
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderStatusFilter'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 订单分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{id}:
+    get:
+      tags: [Orders]
+      summary: 订单详情
+      description: |
+        仅寄件人本人、该订单骑手与管理员可见。骑手只有在抢单成功后（`rider_id` 为本人）才能查看完整详情；
+        订单大厅摘要不包含地址、联系人、电话与备注。
+      operationId: getOrder
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, ORDER_NOT_FOUND, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      responses:
+        '200':
+          description: 订单详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{id}/pay:
+    post:
+      tags: [Orders]
+      summary: 模拟支付
+      description: |
+        仅寄件人本人可调用。待支付且未支付的订单支付后变为 `WAITING_RIDER` / `PAID`。
+        支付幂等：已支付且订单有效的订单再次支付直接返回当前订单；已退款或已取消的订单返回 `ORDER_STATE_CONFLICT`。
+      operationId: payOrder
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, ORDER_NOT_FOUND, ORDER_STATE_CONFLICT, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      responses:
+        '200':
+          description: 支付后的订单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{id}/cancel:
+    post:
+      tags: [Orders]
+      summary: 寄件人取消订单
+      description: |
+        仅寄件人本人可调用，且订单必须处于 `PENDING_PAYMENT` 或 `WAITING_RIDER`。
+        `PENDING_PAYMENT` 取消后保持 `UNPAID`；`WAITING_RIDER`（已支付）取消后变为 `CANCELLED` / `REFUNDED`。
+      operationId: cancelOrder
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, ORDER_NOT_FOUND, ORDER_STATE_CONFLICT, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelOrderRequest'
+            example:
+              reason: '不需要了'
+      responses:
+        '200':
+          description: 取消后的订单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{id}/confirm:
+    post:
+      tags: [Orders]
+      summary: 寄件人确认签收
+      description: 仅寄件人本人可调用，且订单必须为 `DELIVERED`；成功后订单变为 `COMPLETED` 并写入完成时间。
+      operationId: confirmOrder
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, ORDER_NOT_FOUND, ORDER_STATE_CONFLICT, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      responses:
+        '200':
+          description: 签收后的订单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/riders/hall:
+    get:
+      tags: [Riders]
+      summary: 订单大厅
+      description: |
+        仅审核通过（`riderStatus = APPROVED`）的骑手可调用。返回全部 `WAITING_RIDER` 订单摘要，按创建时间正序。
+        摘要不包含取件 / 收件地址详情、联系人、电话与备注。
+      operationId: listOrderHall
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, RIDER_NOT_APPROVED, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 待接单订单摘要分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderHallPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{id}/grab:
+    post:
+      tags: [Riders]
+      summary: 骑手抢单
+      description: |
+        仅审核通过的骑手可调用。订单必须为 `WAITING_RIDER`；成功后写入 `rider_id`、`accepted_at`，状态变为 `ACCEPTED`。
+        并发抢同一订单时只有一名骑手成功，其余返回 `409 ORDER_ALREADY_TAKEN`。
+      operationId: grabOrder
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, RIDER_NOT_APPROVED, ORDER_NOT_FOUND, ORDER_ALREADY_TAKEN, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      responses:
+        '200':
+          description: 抢单成功后的订单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{id}/pickup:
+    post:
+      tags: [Riders]
+      summary: 骑手确认取件
+      description: 仅该订单的骑手可调用，且订单必须为 `ACCEPTED`；成功后状态变为 `PICKED_UP` 并写入取件时间。
+      operationId: pickupOrder
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, ORDER_NOT_FOUND, ORDER_STATE_CONFLICT, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      responses:
+        '200':
+          description: 取件后的订单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/orders/{id}/deliver:
+    post:
+      tags: [Riders]
+      summary: 骑手确认送达
+      description: 仅该订单的骑手可调用，且订单必须为 `PICKED_UP`；成功后状态变为 `DELIVERED` 并写入送达时间，等待寄件人签收。
+      operationId: deliverOrder
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, ORDER_NOT_FOUND, ORDER_STATE_CONFLICT, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      responses:
+        '200':
+          description: 送达后的订单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/riders/me/earnings:
+    get:
+      tags: [Riders]
+      summary: 我的收益
+      description: 骑手查看本人的完成订单数与收益合计（`COMPLETED` 订单的 `totalAmount` 之和）；未通过审核的骑手返回 0 与 0。
+      operationId: getMyEarnings
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR]
+      responses:
+        '200':
+          description: 骑手收益
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EarningsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      summary: 用户列表
+      description: 管理员查看账号列表，可按角色、账号状态、骑手审核状态过滤，`keyword` 模糊匹配手机号或昵称；按创建时间倒序分页。
+      operationId: adminListUsers
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/RoleFilter'
+        - $ref: '#/components/parameters/UserStatusFilter'
+        - $ref: '#/components/parameters/RiderStatusFilter'
+        - $ref: '#/components/parameters/KeywordFilter'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 用户分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/users/{id}/status:
+    patch:
+      tags: [Admin]
+      summary: 启用 / 禁用账号
+      description: 管理员启用或禁用非管理员账号。不能禁用管理员账号（`409 CANNOT_DISABLE_ADMIN`）。禁用不会自动取消该账号已有的订单。
+      operationId: adminUpdateUserStatus
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, USER_NOT_FOUND, CANNOT_DISABLE_ADMIN, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+            example:
+              status: DISABLED
+      responses:
+        '200':
+          description: 更新后的用户
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/riders/{id}/review:
+    patch:
+      tags: [Admin]
+      summary: 审核骑手
+      description: 管理员对待审核（`PENDING`）骑手做出通过或拒绝决定；目标用户必须存在、角色为骑手且状态为待审核，否则返回 `409 RIDER_NOT_PENDING`。
+      operationId: adminReviewRider
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, USER_NOT_FOUND, RIDER_NOT_PENDING, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/UserIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewRiderRequest'
+            example:
+              decision: APPROVED
+      responses:
+        '200':
+          description: 审核后的骑手用户
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/orders:
+    get:
+      tags: [Admin]
+      summary: 全部订单
+      description: 管理员查看全部订单，可按状态过滤，按创建时间倒序分页。
+      operationId: adminListOrders
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderStatusFilter'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: 订单分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/orders/{id}/cancel:
+    post:
+      tags: [Admin]
+      summary: 管理员取消订单
+      description: |
+        管理员取消任意未完成订单（`PENDING_PAYMENT`、`WAITING_RIDER`、`ACCEPTED`、`PICKED_UP`、`DELIVERED`），必须填写取消原因。
+        取消后订单为 `CANCELLED`；若已支付则支付状态变为 `REFUNDED`。已完成的订单不可取消。
+      operationId: adminCancelOrder
+      x-error-codes: [VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, ORDER_NOT_FOUND, ORDER_STATE_CONFLICT, INTERNAL_ERROR]
+      parameters:
+        - $ref: '#/components/parameters/OrderIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCancelOrderRequest'
+            example:
+              reason: '骑手长时间未取件，平台取消'
+      responses:
+        '200':
+          description: 取消后的订单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/stats:
+    get:
+      tags: [Admin]
+      summary: 统计看板
+      description: 管理员查看平台统计，口径见 `docs/spec/product-spec.md` 第 6.5 节。
+      operationId: adminGetStats
+      x-error-codes: [UNAUTHORIZED, FORBIDDEN, INTERNAL_ERROR]
+      responses:
+        '200':
+          description: 统计结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 页码，从 1 开始
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Size:
+      name: size
+      in: query
+      required: false
+      description: 每页条数，最大 50
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 10
+    OrderStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: 按订单状态过滤
+      schema:
+        $ref: '#/components/schemas/OrderStatus'
+    RoleFilter:
+      name: role
+      in: query
+      required: false
+      description: 按角色过滤
+      schema:
+        $ref: '#/components/schemas/Role'
+    UserStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: 按账号启用状态过滤
+      schema:
+        $ref: '#/components/schemas/UserStatus'
+    RiderStatusFilter:
+      name: riderStatus
+      in: query
+      required: false
+      description: 按骑手审核状态过滤
+      schema:
+        $ref: '#/components/schemas/RiderStatus'
+    KeywordFilter:
+      name: keyword
+      in: query
+      required: false
+      description: 模糊匹配手机号或昵称
+      schema:
+        type: string
+        maxLength: 50
+    OrderIdPath:
+      name: id
+      in: path
+      required: true
+      description: 订单 ID
+      schema:
+        type: integer
+        format: int64
+    UserIdPath:
+      name: id
+      in: path
+      required: true
+      description: 用户 ID
+      schema:
+        type: integer
+        format: int64
+  responses:
+    BadRequest:
+      description: 400 VALIDATION_ERROR — 参数校验失败（字段格式、范围或枚举值不合法）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: VALIDATION_ERROR
+            message: 参数校验失败：手机号格式不正确
+            data: null
+    Unauthorized:
+      description: 401 UNAUTHORIZED — 未登录，或 token 缺失 / 无效 / 过期
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: UNAUTHORIZED
+            message: 请先登录
+            data: null
+    InvalidCredentials:
+      description: 401 INVALID_CREDENTIALS — 手机号或密码错误
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INVALID_CREDENTIALS
+            message: 手机号或密码错误
+            data: null
+    AccountDisabled:
+      description: 403 ACCOUNT_DISABLED — 账号已被禁用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: ACCOUNT_DISABLED
+            message: 账号已被禁用
+            data: null
+    Forbidden:
+      description: |
+        403 权限不足。具体错误码可能是 FORBIDDEN（角色或数据归属不允许）、RIDER_NOT_APPROVED（骑手尚未通过审核）
+        或 ACCOUNT_DISABLED（账号被禁用）；以接口的 x-error-codes 与响应中的 code 为准。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: FORBIDDEN
+            message: 无权执行该操作
+            data: null
+    NotFound:
+      description: |
+        404 资源不存在。具体错误码可能是 ORDER_NOT_FOUND、USER_NOT_FOUND 或 DISTRICT_NOT_FOUND；
+        以接口的 x-error-codes 与响应中的 code 为准。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: ORDER_NOT_FOUND
+            message: 订单不存在
+            data: null
+    Conflict:
+      description: |
+        409 冲突。具体错误码可能是 PHONE_ALREADY_REGISTERED、ORDER_STATE_CONFLICT、ORDER_ALREADY_TAKEN、
+        RIDER_NOT_PENDING 或 CANNOT_DISABLE_ADMIN；以接口的 x-error-codes 与响应中的 code 为准。
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: ORDER_STATE_CONFLICT
+            message: 当前订单状态不允许该操作
+            data: null
+    InternalError:
+      description: 500 INTERNAL_ERROR — 未预期异常，不暴露堆栈
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            code: INTERNAL_ERROR
+            message: 服务器内部错误
+            data: null
+  schemas:
+    LocalDateTime:
+      type: string
+      description: 时间，格式 yyyy-MM-dd HH:mm:ss（Asia/Shanghai）
+      pattern: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
+      examples:
+        - '2026-01-01 12:00:00'
+    Role:
+      type: string
+      enum: [SENDER, RIDER, ADMIN]
+    SenderType:
+      type: string
+      enum: [INDIVIDUAL, MERCHANT]
+    RiderStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+    UserStatus:
+      type: string
+      enum: [ACTIVE, DISABLED]
+    OrderStatus:
+      type: string
+      enum: [PENDING_PAYMENT, WAITING_RIDER, ACCEPTED, PICKED_UP, DELIVERED, COMPLETED, CANCELLED]
+    PaymentStatus:
+      type: string
+      enum: [UNPAID, PAID, REFUNDED]
+    ItemCategory:
+      type: string
+      enum: [DOCUMENT, FOOD, DAILY, OTHER]
+    ErrorResponse:
+      type: object
+      description: 统一错误响应
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          description: 稳定的错误码，见产品规范 7.2 节
+          examples: [ORDER_STATE_CONFLICT]
+        message:
+          type: string
+          description: 可直接展示的中文错误提示；前端不要依赖文案做分支
+          examples: ['当前订单状态不允许该操作']
+        data:
+          type: 'null'
+    AuthData:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+          description: JWT，有效期 24 小时
+        user:
+          $ref: '#/components/schemas/User'
+    AuthResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+          examples: [success]
+        data:
+          $ref: '#/components/schemas/AuthData'
+    RegisterRequest:
+      type: object
+      required: [phone, password, nickname, role]
+      properties:
+        phone:
+          type: string
+          pattern: '^1[3-9]\d{9}$'
+          description: 手机号，注册时全局唯一
+          examples: ['13800000005']
+        password:
+          type: string
+          format: password
+          minLength: 6
+          maxLength: 32
+        nickname:
+          type: string
+          minLength: 1
+          maxLength: 50
+        role:
+          type: string
+          enum: [SENDER, RIDER]
+          description: 不能注册 ADMIN
+        senderType:
+          description: role=SENDER 时必填；role=RIDER 时不得传入
+          oneOf:
+            - $ref: '#/components/schemas/SenderType'
+            - type: 'null'
+    LoginRequest:
+      type: object
+      required: [phone, password]
+      properties:
+        phone:
+          type: string
+          pattern: '^1[3-9]\d{9}$'
+        password:
+          type: string
+          format: password
+          minLength: 6
+          maxLength: 32
+    User:
+      type: object
+      required: [id, phone, nickname, role, senderType, riderStatus, status, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        phone:
+          type: string
+        nickname:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        senderType:
+          oneOf:
+            - $ref: '#/components/schemas/SenderType'
+            - type: 'null'
+        riderStatus:
+          oneOf:
+            - $ref: '#/components/schemas/RiderStatus'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          $ref: '#/components/schemas/LocalDateTime'
+    UserResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/User'
+    UpdateUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, DISABLED]
+    ReviewRiderRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVED, REJECTED]
+    District:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    DistrictListResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/District'
+    QuoteRequest:
+      type: object
+      required: [pickupDistrictId, deliveryDistrictId, weightKg]
+      properties:
+        pickupDistrictId:
+          type: integer
+          format: int64
+        deliveryDistrictId:
+          type: integer
+          format: int64
+        weightKg:
+          type: number
+          minimum: 0.1
+          maximum: 50
+          description: 重量（kg），最多两位小数
+          examples: [6.5]
+    QuoteData:
+      type: object
+      required: [distanceKm, distanceFee, weightFee, totalAmount]
+      properties:
+        distanceKm:
+          type: integer
+          minimum: 1
+          description: 模拟距离（整公里）
+        distanceFee:
+          type: integer
+          minimum: 600
+          description: 距离费（分）
+        weightFee:
+          type: integer
+          minimum: 0
+          description: 重量费（分）
+        totalAmount:
+          type: integer
+          minimum: 600
+          description: 订单金额（分），= distanceFee + weightFee
+    QuoteResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/QuoteData'
+    CreateOrderRequest:
+      type: object
+      required:
+        - pickupDistrictId
+        - pickupAddress
+        - pickupContact
+        - pickupPhone
+        - deliveryDistrictId
+        - deliveryAddress
+        - receiverName
+        - receiverPhone
+        - itemCategory
+        - itemDescription
+        - weightKg
+      properties:
+        pickupDistrictId:
+          type: integer
+          format: int64
+        pickupAddress:
+          type: string
+          minLength: 1
+          maxLength: 200
+        pickupContact:
+          type: string
+          minLength: 1
+          maxLength: 50
+        pickupPhone:
+          type: string
+          pattern: '^1[3-9]\d{9}$'
+        deliveryDistrictId:
+          type: integer
+          format: int64
+        deliveryAddress:
+          type: string
+          minLength: 1
+          maxLength: 200
+        receiverName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        receiverPhone:
+          type: string
+          pattern: '^1[3-9]\d{9}$'
+        itemCategory:
+          $ref: '#/components/schemas/ItemCategory'
+        itemDescription:
+          type: string
+          minLength: 1
+          maxLength: 200
+        weightKg:
+          type: number
+          minimum: 0.1
+          maximum: 50
+          description: 重量（kg），最多两位小数
+        expectedPickupTime:
+          description: 预约取件时间；可选，若提供必须晚于当前时间
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        note:
+          type: string
+          maxLength: 200
+          description: 备注，可选
+    Order:
+      type: object
+      required:
+        - id
+        - status
+        - paymentStatus
+        - senderId
+        - senderNickname
+        - senderPhone
+        - riderId
+        - riderNickname
+        - riderPhone
+        - pickupDistrict
+        - pickupAddress
+        - pickupContact
+        - pickupPhone
+        - deliveryDistrict
+        - deliveryAddress
+        - receiverName
+        - receiverPhone
+        - itemCategory
+        - itemDescription
+        - weightKg
+        - expectedPickupTime
+        - note
+        - distanceKm
+        - distanceFee
+        - weightFee
+        - totalAmount
+        - paidAt
+        - refundedAt
+        - acceptedAt
+        - pickedUpAt
+        - deliveredAt
+        - completedAt
+        - cancelledAt
+        - cancelledBy
+        - cancelReason
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        paymentStatus:
+          $ref: '#/components/schemas/PaymentStatus'
+        senderId:
+          type: integer
+          format: int64
+        senderNickname:
+          type: string
+        senderPhone:
+          type: string
+        riderId:
+          oneOf:
+            - type: integer
+              format: int64
+            - type: 'null'
+        riderNickname:
+          oneOf:
+            - type: string
+            - type: 'null'
+        riderPhone:
+          oneOf:
+            - type: string
+            - type: 'null'
+        pickupDistrict:
+          $ref: '#/components/schemas/District'
+        pickupAddress:
+          type: string
+        pickupContact:
+          type: string
+        pickupPhone:
+          type: string
+        deliveryDistrict:
+          $ref: '#/components/schemas/District'
+        deliveryAddress:
+          type: string
+        receiverName:
+          type: string
+        receiverPhone:
+          type: string
+        itemCategory:
+          $ref: '#/components/schemas/ItemCategory'
+        itemDescription:
+          type: string
+        weightKg:
+          type: number
+        expectedPickupTime:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        note:
+          oneOf:
+            - type: string
+            - type: 'null'
+        distanceKm:
+          type: integer
+        distanceFee:
+          type: integer
+          description: 距离费（分）
+        weightFee:
+          type: integer
+          description: 重量费（分）
+        totalAmount:
+          type: integer
+          description: 订单金额（分）
+        paidAt:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        refundedAt:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        acceptedAt:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        pickedUpAt:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        deliveredAt:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        completedAt:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        cancelledAt:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        cancelledBy:
+          oneOf:
+            - type: integer
+              format: int64
+            - type: 'null'
+        cancelReason:
+          oneOf:
+            - type: string
+            - type: 'null'
+        createdAt:
+          $ref: '#/components/schemas/LocalDateTime'
+        updatedAt:
+          $ref: '#/components/schemas/LocalDateTime'
+    OrderResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Order'
+    OrderPageData:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+    OrderPageResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OrderPageData'
+    OrderHallItem:
+      type: object
+      description: 订单大厅摘要，不包含取件 / 收件地址详情、联系人、电话与备注
+      required:
+        - id
+        - status
+        - pickupDistrict
+        - deliveryDistrict
+        - distanceKm
+        - weightKg
+        - itemCategory
+        - itemDescription
+        - expectedPickupTime
+        - totalAmount
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [WAITING_RIDER]
+        pickupDistrict:
+          $ref: '#/components/schemas/District'
+        deliveryDistrict:
+          $ref: '#/components/schemas/District'
+        distanceKm:
+          type: integer
+        weightKg:
+          type: number
+        itemCategory:
+          $ref: '#/components/schemas/ItemCategory'
+        itemDescription:
+          type: string
+        expectedPickupTime:
+          oneOf:
+            - $ref: '#/components/schemas/LocalDateTime'
+            - type: 'null'
+        totalAmount:
+          type: integer
+          description: 订单金额（分）
+        createdAt:
+          $ref: '#/components/schemas/LocalDateTime'
+    OrderHallPageData:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderHallItem'
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+    OrderHallPageResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OrderHallPageData'
+    CancelOrderRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+          description: 取消原因，可选
+    AdminCancelOrderRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 取消原因，必填
+    EarningsData:
+      type: object
+      required: [completedOrderCount, totalEarnings]
+      properties:
+        completedOrderCount:
+          type: integer
+          minimum: 0
+        totalEarnings:
+          type: integer
+          minimum: 0
+          description: 收益合计（分）
+    EarningsResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/EarningsData'
+    UserPageData:
+      type: object
+      required: [items, total, page, size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+    UserPageResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/UserPageData'
+    OrderStatusCounts:
+      type: object
+      required:
+        - PENDING_PAYMENT
+        - WAITING_RIDER
+        - ACCEPTED
+        - PICKED_UP
+        - DELIVERED
+        - COMPLETED
+        - CANCELLED
+      properties:
+        PENDING_PAYMENT:
+          type: integer
+          minimum: 0
+        WAITING_RIDER:
+          type: integer
+          minimum: 0
+        ACCEPTED:
+          type: integer
+          minimum: 0
+        PICKED_UP:
+          type: integer
+          minimum: 0
+        DELIVERED:
+          type: integer
+          minimum: 0
+        COMPLETED:
+          type: integer
+          minimum: 0
+        CANCELLED:
+          type: integer
+          minimum: 0
+    AdminStatsData:
+      type: object
+      required:
+        - senderCount
+        - riderApprovedCount
+        - riderPendingCount
+        - orderTotalCount
+        - orderStatusCounts
+        - completionRate
+        - totalTransactionAmount
+      properties:
+        senderCount:
+          type: integer
+          minimum: 0
+        riderApprovedCount:
+          type: integer
+          minimum: 0
+        riderPendingCount:
+          type: integer
+          minimum: 0
+        orderTotalCount:
+          type: integer
+          minimum: 0
+        orderStatusCounts:
+          $ref: '#/components/schemas/OrderStatusCounts'
+        completionRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: COMPLETED 订单数 / 全部订单数，无订单时为 0，保留 4 位小数
+        totalTransactionAmount:
+          type: integer
+          minimum: 0
+          description: 支付状态为 PAID 的订单金额合计（分）
+    StatsResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: string
+          enum: [OK]
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminStatsData'
