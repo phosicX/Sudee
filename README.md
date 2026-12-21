@@ -1,6 +1,6 @@
 # Sudee - 速递
 
-Sudee（速递）是一个同城即时配送平台 MVP：寄件人发布配送需求并完成模拟支付，骑手在订单大厅抢单、取件、送达，寄件人确认签收后订单完成；管理员负责用户启停、骑手审核、订单治理与平台统计。
+Sudee（速递）是一个同城即时配送平台 MVP：寄件人发布配送需求并完成模拟支付，骑手在订单大厅抢单、取件、送达，寄件人确认签收后订单完成；管理员负责账号启停、骑手审核、订单治理与平台统计。
 
 项目包含 Vue 3 前端与 Spring Boot 后端，按 [接口契约](docs/spec/api-contract.yaml) 并行开发，支持 Mock 演示与真实后端联调两种模式。
 
@@ -10,7 +10,7 @@ Sudee（速递）是一个同城即时配送平台 MVP：寄件人发布配送�
 |---|---|
 | 后端 | Java 21、Spring Boot 4.2.1、Maven、Spring Web MVC、Spring Data JPA（Hibernate 7）、MySQL 8、Spring Security + JWT（jjwt）、Bean Validation |
 | 前端 | Vue 3、Vite、Pinia、Vue Router、axios、Mock.js |
-| 测试 | 后端 JUnit 5 / Mockito / MockMvc / H2；前端 `node --test` |
+| 测试 | 后端 JUnit 6（Jupiter）/ Mockito / MockMvc / H2；前端 `node --test` |
 | 数据库 | MySQL 8，`utf8mb4`，时区 Asia/Shanghai |
 
 ## 目录结构
@@ -77,9 +77,27 @@ spring.datasource.password=${DB_PASSWORD:sudee261220}
 
 可使用环境变量 `DB_USERNAME`、`DB_PASSWORD` 覆盖默认连接账号；`JWT_SECRET` 可覆盖本地开发用 JWT 密钥（默认密钥仅供本地开发使用，生产环境请务必替换）。JWT 有效期 24 小时。
 
+## 一键启动前后端
+
+完成数据库初始化后，可以使用仓库脚本同时启动后端与前端。
+
+Windows（在仓库根目录执行）：
+
+```powershell
+script\start_all.bat
+```
+
+macOS / Linux（在仓库根目录执行）：
+
+```bash
+./script/start_all.sh
+```
+
+脚本会分别启动后端（端口 1221）与前端（端口 1220）；首次运行时如缺少前端 `node_modules`，会自动执行 `npm install`。首次后端启动时 Maven Wrapper 可能还需要下载 Maven 与依赖，请等待两个服务就绪后再访问 `http://127.0.0.1:1220`。也可以按下面步骤在两个终端中分别启动前后端。
+
 ## 启动后端
 
-前置条件：JDK 21。项目自带 Maven Wrapper（`backend/mvnw.cmd` / `backend/mvnw`）。
+前置条件：JDK 21 及以上。项目自带 Maven Wrapper（`backend/mvnw.cmd` / `backend/mvnw`）。
 
 Windows：
 
