@@ -1,11 +1,17 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
+import { ridersApi } from '@/api/riders'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
+import { formatAmount } from '@/utils/format'
 
 const auth = useAuthStore()
 const status = computed(() => auth.user?.riderStatus)
+
+const earnings = ref({ completedOrderCount: 0, totalEarnings: 0 })
+const earningsLoading = ref(true)
+const earningsError = ref('')
 
 const statusInfo = computed(() => {
   switch (status.value) {
@@ -39,6 +45,20 @@ const statusInfo = computed(() => {
       }
   }
 })
+
+async function loadEarnings() {
+  earningsLoading.value = true
+  earningsError.value = ''
+  try {
+    earnings.value = await ridersApi.getMyEarnings()
+  } catch (err) {
+    earningsError.value = err.message || '收益加载失败'
+  } finally {
+    earningsLoading.value = false
+  }
+}
+
+onMounted(loadEarnings)
 </script>
 
 <template>
@@ -77,6 +97,44 @@ const statusInfo = computed(() => {
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="card">
+      <div
+        class="page-header"
+        style="margin-bottom: 14px; align-items: center"
+      >
+        <h2 class="card-title" style="margin-bottom: 0">骑手收益</h2>
+        <button
+          class="btn btn-secondary btn-sm"
+          type="button"
+          :disabled="earningsLoading"
+          @click="loadEarnings"
+        >
+          {{ earningsLoading ? '加载中…' : '刷新收益' }}
+        </button>
+      </div>
+      <p v-if="earningsError" class="alert alert-error" role="alert">
+        {{ earningsError }}
+      </p>
+      <div v-else class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">已完成订单</span>
+          <span class="stat-value">{{ earnings.completedOrderCount }}</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">收益合计</span>
+          <span class="stat-value">
+            {{ formatAmount(earnings.totalEarnings) }}
+          </span>
+        </div>
+      </div>
+      <p class="muted small" style="margin-top: 12px">
+        收益只统计本人名下已完成订单的订单金额；v0.1 平台不抽成，暂不支持提现。
+      </p>
+      <p v-if="status !== 'APPROVED'" class="muted small" style="margin-top: 6px">
+        通过骑手审核并完成订单后，收益会显示在这里。
+      </p>
     </section>
 
     <section class="card">

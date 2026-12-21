@@ -22,6 +22,10 @@ const ORDER_STATUSES = [
   'CANCELLED',
 ]
 const ITEM_CATEGORIES = ['DOCUMENT', 'FOOD', 'DAILY', 'OTHER']
+const ROLES = ['SENDER', 'RIDER', 'ADMIN']
+const USER_STATUSES = ['ACTIVE', 'DISABLED']
+const RIDER_STATUSES = ['PENDING', 'APPROVED', 'REJECTED']
+const REVIEW_DECISIONS = ['APPROVED', 'REJECTED']
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -126,6 +130,25 @@ function parseOrderStatusFilter(query) {
     throw validation('订单状态不正确')
   }
   return status
+}
+
+function parseEnumFilter(query, name, allowed, label) {
+  const value = query.get(name)
+  if (value === null || value === '') return null
+  if (!allowed.includes(value)) {
+    throw validation(`${label}参数不正确`)
+  }
+  return value
+}
+
+function parseKeywordFilter(query) {
+  const keyword = query.get('keyword')
+  if (keyword === null || keyword === '') return null
+  if (keyword.length > 50) {
+    throw validation('keyword 不能超过 50 个字符')
+  }
+  const trimmed = keyword.trim()
+  return trimmed === '' ? null : trimmed
 }
 
 function paginate(items, page, size) {
@@ -294,6 +317,10 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     if (user.riderStatus !== 'APPROVED') {
       throw new MockApiError(403, 'RIDER_NOT_APPROVED', '骑手尚未通过审核')
     }
+  }
+
+  function requireAdmin(user) {
+    if (user.role !== 'ADMIN') throw forbidden()
   }
 
   function findOrderById(orderId) {
@@ -658,6 +685,181 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     return deliverOrderFor(order)
   }
 
+  function getMyEarnings({ request }) {
+    const user = authenticate(request)
+    requireRider(user)
+    if (user.riderStatus !== 'APPROVED') {
+      return { completedOrderCount: 0, totalEarnings: 0 }
+    }
+    const completed = state.orders.filter(
+      (order) => order.riderId === user.id && order.status === 'COMPLETED',
+    )
+    return {
+      completedOrderCount: completed.length,
+      totalEarnings: completed.reduce(
+        (sum, order) => sum + order.totalAmount,
+        0,
+      ),
+    }
+  }
+
+  function adminListUsers({ request, query }) {
+    const admin = authenticate(request)
+    requireAdmin(admin)
+    const role = parseEnumFilter(query, 'role', ROLES, '角色')
+    const status = parseEnumFilter(query, 'status', USER_STATUSES, '账号状态')
+    const riderStatus = parseEnumFilter(
+      query,
+      'riderStatus',
+      RIDER_STATUSES,
+      '骑手审核状态',
+    )
+    const keyword = parseKeywordFilter(query)
+    const { page, size } = parsePagination(query)
+
+    let users = state.users
+    if (role) users = users.filter((user) => user.role === role)
+    if (status) users = users.filter((user) => user.status === status)
+    if (riderStatus) {
+      users = users.filter((user) => user.riderStatus === riderStatus)
+    }
+    if (keyword) {
+      const lowered = keyword.toLowerCase()
+      users = users.filter(
+        (user) =>
+          user.phone.includes(keyword) ||
+          user.nickname.toLowerCase().includes(lowered),
+      )
+    }
+    const sorted = [...users].sort(
+      (left, right) =>
+        right.createdAt.localeCompare(left.createdAt) || right.id - left.id,
+    )
+    return paginate(sorted.map(publicUser), page, size)
+  }
+
+  function adminUpdateUserStatus({ request, body, id }) {
+    const admin = authenticate(request)
+    requireAdmin(admin)
+    const payload = requireObject(body)
+    if (!USER_STATUSES.includes(payload.status)) {
+      throw validation('账号状态不正确')
+    }
+    const target = state.users.find((user) => user.id === id)
+    if (!target) throw new MockApiError(404, 'USER_NOT_FOUND', '用户不存在')
+    if (target.role === 'ADMIN' && payload.status === 'DISABLED') {
+      throw new MockApiError(
+        409,
+        'CANNOT_DISABLE_ADMIN',
+        '不能禁用管理员账号',
+      )
+    }
+    target.status = payload.status
+    target.updatedAt = nowText()
+    commit()
+    return publicUser(target)
+  }
+
+  function adminReviewRider({ request, body, id }) {
+    const admin = authenticate(request)
+    requireAdmin(admin)
+    const payload = requireObject(body)
+    if (!REVIEW_DECISIONS.includes(payload.decision)) {
+      throw validation('审核决定不正确')
+    }
+    const target = state.users.find((user) => user.id === id)
+    if (!target) throw new MockApiError(404, 'USER_NOT_FOUND', '用户不存在')
+    if (target.role !== 'RIDER' || target.riderStatus !== 'PENDING') {
+      throw new MockApiError(
+        409,
+        'RIDER_NOT_PENDING',
+        '审核对象不是待审核骑手',
+      )
+    }
+    target.riderStatus = payload.decision
+    target.updatedAt = nowText()
+    commit()
+    return publicUser(target)
+  }
+
+  function adminListOrders({ request, query }) {
+    const admin = authenticate(request)
+    requireAdmin(admin)
+    const status = parseOrderStatusFilter(query)
+    const { page, size } = parsePagination(query)
+    let orders = state.orders
+    if (status) orders = orders.filter((order) => order.status === status)
+    const sorted = [...orders].sort(
+      (left, right) =>
+        right.createdAt.localeCompare(left.createdAt) || right.id - left.id,
+    )
+    return paginate(
+      sorted.map((order) => serializeOrder(state, order)),
+      page,
+      size,
+    )
+  }
+
+  function adminCancelOrder({ request, body, id }) {
+    const admin = authenticate(request)
+    requireAdmin(admin)
+    const order = findOrderById(id)
+    const payload = requireObject(body)
+    const cancelReason = requireText(payload.reason, '取消原因', {
+      min: 1,
+      max: 200,
+    })
+    if (order.status === 'COMPLETED' || order.status === 'CANCELLED') {
+      throw stateConflict()
+    }
+    const timestamp = nowText()
+    order.status = 'CANCELLED'
+    order.cancelledAt = timestamp
+    order.cancelledBy = admin.id
+    order.cancelReason = cancelReason
+    order.updatedAt = timestamp
+    if (order.paymentStatus === 'PAID') {
+      order.paymentStatus = 'REFUNDED'
+      order.refundedAt = timestamp
+    }
+    commit()
+    return serializeOrder(state, order)
+  }
+
+  function adminGetStats({ request }) {
+    const admin = authenticate(request)
+    requireAdmin(admin)
+    const orderStatusCounts = Object.fromEntries(
+      ORDER_STATUSES.map((status) => [status, 0]),
+    )
+    for (const order of state.orders) {
+      if (order.status in orderStatusCounts) {
+        orderStatusCounts[order.status] += 1
+      }
+    }
+    const orderTotalCount = state.orders.length
+    const completedCount = orderStatusCounts.COMPLETED
+    const completionRate =
+      orderTotalCount === 0
+        ? 0
+        : Number((completedCount / orderTotalCount).toFixed(4))
+    return {
+      senderCount: state.users.filter((user) => user.role === 'SENDER').length,
+      riderApprovedCount: state.users.filter(
+        (user) => user.role === 'RIDER' && user.riderStatus === 'APPROVED',
+      ).length,
+      riderPendingCount: state.users.filter(
+        (user) => user.role === 'RIDER' && user.riderStatus === 'PENDING',
+      ).length,
+      orderTotalCount,
+      orderStatusCounts,
+      completionRate,
+      totalTransactionAmount: state.orders
+        .filter((order) => order.paymentStatus === 'PAID')
+        .reduce((sum, order) => sum + order.totalAmount, 0),
+    }
+  }
+
   /** Mock 演示工具：由种子数据中已通过审核的骑手推进订单，不需要切换登录账号。 */
   function simulateRiderAction(orderId, action) {
     const rider = state.users.find(
@@ -694,6 +896,45 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     }
     if (method === 'GET' && path === '/api/v1/districts') {
       return listDistricts()
+    }
+    if (method === 'GET' && path === '/api/v1/riders/me/earnings') {
+      return getMyEarnings({ request })
+    }
+    if (method === 'GET' && path === '/api/v1/admin/users') {
+      return adminListUsers({ request, query })
+    }
+    if (method === 'GET' && path === '/api/v1/admin/orders') {
+      return adminListOrders({ request, query })
+    }
+    if (method === 'GET' && path === '/api/v1/admin/stats') {
+      return adminGetStats({ request })
+    }
+    const adminUserStatusMatch =
+      /^\/api\/v1\/admin\/users\/(\d+)\/status$/.exec(path)
+    if (method === 'PATCH' && adminUserStatusMatch) {
+      return adminUpdateUserStatus({
+        request,
+        body,
+        id: Number(adminUserStatusMatch[1]),
+      })
+    }
+    const adminReviewMatch =
+      /^\/api\/v1\/admin\/riders\/(\d+)\/review$/.exec(path)
+    if (method === 'PATCH' && adminReviewMatch) {
+      return adminReviewRider({
+        request,
+        body,
+        id: Number(adminReviewMatch[1]),
+      })
+    }
+    const adminCancelMatch =
+      /^\/api\/v1\/admin\/orders\/(\d+)\/cancel$/.exec(path)
+    if (method === 'POST' && adminCancelMatch) {
+      return adminCancelOrder({
+        request,
+        body,
+        id: Number(adminCancelMatch[1]),
+      })
     }
     if (method === 'POST' && path === '/api/v1/orders/quote') {
       return quoteOrder({ request, body })

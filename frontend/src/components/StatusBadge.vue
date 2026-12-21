@@ -7,6 +7,7 @@ import {
   RIDER_STATUS_LABELS,
   ROLE_LABELS,
   SENDER_TYPE_LABELS,
+  USER_STATUS_LABELS,
 } from '@/utils/format'
 
 const props = defineProps({
@@ -20,6 +21,7 @@ const labelMaps = {
   rider: RIDER_STATUS_LABELS,
   senderType: SENDER_TYPE_LABELS,
   role: ROLE_LABELS,
+  user: USER_STATUS_LABELS,
 }
 
 const label = computed(() => labelMaps[props.kind]?.[props.value] ?? props.value ?? '—')
@@ -62,6 +64,16 @@ const tone = computed(() => {
       case 'APPROVED':
         return 'success'
       case 'REJECTED':
+        return 'danger'
+      default:
+        return 'neutral'
+    }
+  }
+  if (props.kind === 'user') {
+    switch (props.value) {
+      case 'ACTIVE':
+        return 'success'
+      case 'DISABLED':
         return 'danger'
       default:
         return 'neutral'

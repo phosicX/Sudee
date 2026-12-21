@@ -58,31 +58,19 @@ const routes = [
       {
         path: 'hall',
         name: 'rider-hall',
-        component: () => import('@/views/PlaceholderView.vue'),
-        props: {
-          title: '订单大厅',
-          description: '订单大厅页面将在后续迭代中接入。',
-        },
+        component: () => import('@/views/rider/RiderHallView.vue'),
         meta: { requiresApprovedRider: true },
       },
       {
         path: 'orders',
         name: 'rider-orders',
-        component: () => import('@/views/PlaceholderView.vue'),
-        props: {
-          title: '我的配送',
-          description: '骑手订单列表将在后续迭代中接入。',
-        },
+        component: () => import('@/views/rider/RiderOrdersView.vue'),
         meta: { requiresApprovedRider: true },
       },
       {
         path: 'orders/:id',
         name: 'rider-order-detail',
-        component: () => import('@/views/PlaceholderView.vue'),
-        props: {
-          title: '配送订单详情',
-          description: '骑手订单详情将在后续迭代中接入。',
-        },
+        component: () => import('@/views/rider/RiderOrderDetailView.vue'),
         meta: { requiresApprovedRider: true },
       },
     ],
@@ -95,11 +83,27 @@ const routes = [
       {
         path: '',
         name: 'admin-home',
-        component: () => import('@/views/PlaceholderView.vue'),
-        props: {
-          title: '管理端工作台',
-          description: '管理端统计、审核与订单治理将在后续迭代中接入。',
-        },
+        component: () => import('@/views/admin/AdminDashboardView.vue'),
+      },
+      {
+        path: 'riders',
+        name: 'admin-riders',
+        component: () => import('@/views/admin/AdminRidersView.vue'),
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/views/admin/AdminUsersView.vue'),
+      },
+      {
+        path: 'orders',
+        name: 'admin-orders',
+        component: () => import('@/views/admin/AdminOrdersView.vue'),
+      },
+      {
+        path: 'orders/:id',
+        name: 'admin-order-detail',
+        component: () => import('@/views/admin/AdminOrderDetailView.vue'),
       },
     ],
   },

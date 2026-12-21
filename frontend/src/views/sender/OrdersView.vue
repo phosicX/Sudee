@@ -9,6 +9,7 @@ import {
   ORDER_STATUS_OPTIONS,
   formatAmount,
 } from '@/utils/format'
+import { createRequestTracker } from '@/utils/request-tracker'
 
 const route = useRoute()
 const PAGE_SIZE = 10
@@ -24,6 +25,7 @@ const page = ref(1)
 const data = ref({ items: [], total: 0, page: 1, size: PAGE_SIZE })
 const loading = ref(true)
 const error = ref('')
+const tracker = createRequestTracker()
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(data.value.total / PAGE_SIZE)),
@@ -36,16 +38,20 @@ const rangeText = computed(() => {
 })
 
 async function load() {
+  const token = tracker.begin()
   loading.value = true
   error.value = ''
   try {
     const params = { page: page.value, size: PAGE_SIZE }
     if (status.value) params.status = status.value
-    data.value = await ordersApi.list(params)
+    const result = await ordersApi.list(params)
+    if (!tracker.isLatest(token)) return
+    data.value = result
   } catch (err) {
+    if (!tracker.isLatest(token)) return
     error.value = err.message || '订单加载失败'
   } finally {
-    loading.value = false
+    if (tracker.isLatest(token)) loading.value = false
   }
 }
 

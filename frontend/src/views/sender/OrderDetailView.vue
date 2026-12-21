@@ -3,14 +3,13 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { ordersApi } from '@/api/orders'
+import OrderInfoSections from '@/components/OrderInfoSections.vue'
+import OrderMetaCard from '@/components/OrderMetaCard.vue'
+import OrderProgressSteps from '@/components/OrderProgressSteps.vue'
+import OrderRiderCard from '@/components/OrderRiderCard.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { USE_MOCK } from '@/config'
-import {
-  ITEM_CATEGORY_LABELS,
-  ORDER_STATUS_LABELS,
-  formatAmount,
-  formatWeight,
-} from '@/utils/format'
+import { formatAmount } from '@/utils/format'
 
 const route = useRoute()
 const isMock = USE_MOCK
@@ -23,45 +22,6 @@ const actionMessage = ref('')
 const acting = ref('')
 const cancelOpen = ref(false)
 const cancelReason = ref('')
-
-const STEPS = [
-  { key: 'PENDING_PAYMENT', timeField: 'createdAt' },
-  { key: 'WAITING_RIDER', timeField: 'paidAt' },
-  { key: 'ACCEPTED', timeField: 'acceptedAt' },
-  { key: 'PICKED_UP', timeField: 'pickedUpAt' },
-  { key: 'DELIVERED', timeField: 'deliveredAt' },
-  { key: 'COMPLETED', timeField: 'completedAt' },
-].map((step) => ({ ...step, label: ORDER_STATUS_LABELS[step.key] }))
-
-const STATUS_INDEX = {
-  PENDING_PAYMENT: 0,
-  WAITING_RIDER: 1,
-  ACCEPTED: 2,
-  PICKED_UP: 3,
-  DELIVERED: 4,
-  COMPLETED: 5,
-}
-
-const currentStep = computed(() =>
-  order.value ? (STATUS_INDEX[order.value.status] ?? -1) : -1,
-)
-
-const steps = computed(() => {
-  if (!order.value) return []
-  const current = currentStep.value
-  return STEPS.map((step, index) => {
-    let state = 'pending'
-    if (current >= 0) {
-      if (index < current) state = 'done'
-      else if (index === current) state = 'current'
-    }
-    return {
-      ...step,
-      state,
-      time: index === 0 ? order.value.createdAt : order.value[step.timeField],
-    }
-  })
-})
 
 const canPay = computed(() => order.value?.status === 'PENDING_PAYMENT')
 const canCancel = computed(
@@ -333,142 +293,13 @@ async function simulate(action) {
             </div>
           </section>
 
-          <section v-if="order.status !== 'CANCELLED'" class="card">
-            <h2 class="card-title">订单进度</h2>
-            <ol class="steps">
-              <li
-                v-for="step in steps"
-                :key="step.key"
-                class="step"
-                :class="`step-${step.state}`"
-              >
-                <span class="step-dot" aria-hidden="true"></span>
-                <div class="step-body">
-                  <div class="step-title">
-                    <span>{{ step.label }}</span>
-                    <span v-if="step.time" class="step-time">{{ step.time }}</span>
-                  </div>
-                </div>
-              </li>
-            </ol>
-          </section>
-
-          <section class="card">
-            <h2 class="card-title">取件信息</h2>
-            <dl class="kv">
-              <dt>取件区域</dt>
-              <dd>{{ order.pickupDistrict?.name }}</dd>
-              <dt>取件地址</dt>
-              <dd>{{ order.pickupAddress }}</dd>
-              <dt>联系人</dt>
-              <dd>{{ order.pickupContact }}</dd>
-              <dt>联系电话</dt>
-              <dd>{{ order.pickupPhone }}</dd>
-            </dl>
-          </section>
-
-          <section class="card">
-            <h2 class="card-title">收件信息</h2>
-            <dl class="kv">
-              <dt>收件区域</dt>
-              <dd>{{ order.deliveryDistrict?.name }}</dd>
-              <dt>收件地址</dt>
-              <dd>{{ order.deliveryAddress }}</dd>
-              <dt>收件人</dt>
-              <dd>{{ order.receiverName }}</dd>
-              <dt>联系电话</dt>
-              <dd>{{ order.receiverPhone }}</dd>
-            </dl>
-          </section>
-
-          <section class="card">
-            <h2 class="card-title">物品与费用</h2>
-            <dl class="kv">
-              <dt>物品类别</dt>
-              <dd>{{ ITEM_CATEGORY_LABELS[order.itemCategory] }}</dd>
-              <dt>物品描述</dt>
-              <dd>{{ order.itemDescription }}</dd>
-              <dt>重量</dt>
-              <dd>{{ formatWeight(order.weightKg) }}</dd>
-              <dt>预约取件</dt>
-              <dd>{{ order.expectedPickupTime || '尽快取件' }}</dd>
-              <dt>备注</dt>
-              <dd>{{ order.note || '—' }}</dd>
-            </dl>
-            <div class="fee-list">
-              <div class="fee-row">
-                <span class="muted">模拟距离</span>
-                <span>{{ order.distanceKm }} km</span>
-              </div>
-              <div class="fee-row">
-                <span class="muted">距离费</span>
-                <span>{{ formatAmount(order.distanceFee) }}</span>
-              </div>
-              <div class="fee-row">
-                <span class="muted">重量费</span>
-                <span>{{ formatAmount(order.weightFee) }}</span>
-              </div>
-              <div class="fee-row fee-row-total">
-                <span>订单金额</span>
-                <span>{{ formatAmount(order.totalAmount) }}</span>
-              </div>
-            </div>
-          </section>
+          <OrderProgressSteps :order="order" />
+          <OrderInfoSections :order="order" />
         </div>
 
         <div class="detail-column">
-          <section class="card">
-            <h2 class="card-title">骑手信息</h2>
-            <dl v-if="order.riderId" class="kv">
-              <dt>骑手</dt>
-              <dd>{{ order.riderNickname }}（{{ order.riderPhone }}）</dd>
-              <dt>接单时间</dt>
-              <dd>{{ order.acceptedAt || '—' }}</dd>
-              <template v-if="order.pickedUpAt">
-                <dt>取件时间</dt>
-                <dd>{{ order.pickedUpAt }}</dd>
-              </template>
-              <template v-if="order.deliveredAt">
-                <dt>送达时间</dt>
-                <dd>{{ order.deliveredAt }}</dd>
-              </template>
-            </dl>
-            <p v-else class="muted">
-              暂未有骑手接单{{
-                order.status === 'WAITING_RIDER' ? '，请耐心等待' : ''
-              }}。
-            </p>
-          </section>
-
-          <section class="card">
-            <h2 class="card-title">订单信息</h2>
-            <dl class="kv">
-              <dt>订单号</dt>
-              <dd>#{{ order.id }}</dd>
-              <dt>寄件人</dt>
-              <dd>{{ order.senderNickname }}（{{ order.senderPhone }}）</dd>
-              <dt>下单时间</dt>
-              <dd>{{ order.createdAt }}</dd>
-              <dt>更新时间</dt>
-              <dd>{{ order.updatedAt }}</dd>
-              <template v-if="order.paidAt">
-                <dt>支付时间</dt>
-                <dd>{{ order.paidAt }}</dd>
-              </template>
-              <template v-if="order.refundedAt">
-                <dt>退款时间</dt>
-                <dd>{{ order.refundedAt }}</dd>
-              </template>
-              <template v-if="order.completedAt">
-                <dt>完成时间</dt>
-                <dd>{{ order.completedAt }}</dd>
-              </template>
-              <template v-if="order.cancelledAt">
-                <dt>取消时间</dt>
-                <dd>{{ order.cancelledAt }}</dd>
-              </template>
-            </dl>
-          </section>
+          <OrderRiderCard :order="order" />
+          <OrderMetaCard :order="order" />
 
           <section v-if="isMock" class="card mock-panel">
             <h2 class="card-title">模拟骑手操作（Mock 演示）</h2>

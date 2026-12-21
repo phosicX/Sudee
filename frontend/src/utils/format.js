@@ -15,6 +15,11 @@ export const RIDER_STATUS_LABELS = {
   REJECTED: '已拒绝',
 }
 
+export const USER_STATUS_LABELS = {
+  ACTIVE: '正常',
+  DISABLED: '已禁用',
+}
+
 export const ORDER_STATUS_LABELS = {
   PENDING_PAYMENT: '待支付',
   WAITING_RIDER: '待接单',
@@ -43,6 +48,19 @@ export const ORDER_STATUS_OPTIONS = Object.entries(ORDER_STATUS_LABELS).map(
 )
 
 export const ITEM_CATEGORY_OPTIONS = Object.entries(ITEM_CATEGORY_LABELS).map(
+  ([value, label]) => ({ value, label }),
+)
+
+export const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}))
+
+export const RIDER_STATUS_OPTIONS = Object.entries(RIDER_STATUS_LABELS).map(
+  ([value, label]) => ({ value, label }),
+)
+
+export const USER_STATUS_OPTIONS = Object.entries(USER_STATUS_LABELS).map(
   ([value, label]) => ({ value, label }),
 )
 
