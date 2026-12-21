@@ -1,6 +1,7 @@
 package com.sudee.backend.security;
 
 import com.sudee.backend.user.Role;
+import com.sudee.backend.user.RiderStatus;
 import com.sudee.backend.user.User;
 import com.sudee.backend.user.UserStatus;
 import java.util.Collection;
@@ -14,13 +15,15 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 public record AuthUser(
         Long id,
         Role role,
-        UserStatus status) {
+        UserStatus status,
+        RiderStatus riderStatus) {
 
     public static AuthUser from(User user) {
         return new AuthUser(
                 user.getId(),
                 user.getRole(),
-                user.getStatus());
+                user.getStatus(),
+                user.getRiderStatus());
     }
 
     public Collection<? extends GrantedAuthority> authorities() {

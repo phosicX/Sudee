@@ -2,6 +2,7 @@ package com.sudee.backend.auth;
 
 import com.sudee.backend.common.ApiException;
 import com.sudee.backend.common.ErrorCode;
+import com.sudee.backend.common.TimeFormat;
 import com.sudee.backend.security.JwtService;
 import com.sudee.backend.user.RiderStatus;
 import com.sudee.backend.user.Role;
@@ -10,15 +11,12 @@ import com.sudee.backend.user.UserDto;
 import com.sudee.backend.user.UserRepository;
 import com.sudee.backend.user.UserStatus;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AuthService {
-
-    private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -36,7 +34,7 @@ public class AuthService {
             throw new ApiException(ErrorCode.PHONE_ALREADY_REGISTERED);
         }
 
-        LocalDateTime now = LocalDateTime.now(SHANGHAI);
+        LocalDateTime now = TimeFormat.now();
         User user = new User(
                 request.phone(),
                 passwordEncoder.encode(request.password()),

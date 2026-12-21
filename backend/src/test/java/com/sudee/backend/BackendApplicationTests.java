@@ -1,6 +1,7 @@
 package com.sudee.backend;
 
 import com.sudee.backend.district.DistrictRepository;
+import com.sudee.backend.order.OrderRepository;
 import com.sudee.backend.user.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,6 +19,9 @@ class BackendApplicationTests {
 
     @MockitoBean
     private DistrictRepository districtRepository;
+
+    @MockitoBean
+    private OrderRepository orderRepository;
 
     @Test
     void contextLoads() {

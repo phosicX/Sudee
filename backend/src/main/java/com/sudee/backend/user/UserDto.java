@@ -1,6 +1,6 @@
 package com.sudee.backend.user;
 
-import java.time.format.DateTimeFormatter;
+import com.sudee.backend.common.TimeFormat;
 
 public record UserDto(
         Long id,
@@ -12,8 +12,6 @@ public record UserDto(
         UserStatus status,
         String createdAt) {
 
-    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
     public static UserDto from(User user) {
         return new UserDto(
                 user.getId(),
@@ -23,6 +21,6 @@ public record UserDto(
                 user.getSenderType(),
                 user.getRiderStatus(),
                 user.getStatus(),
-                user.getCreatedAt() == null ? null : TIME_FORMAT.format(user.getCreatedAt()));
+                TimeFormat.format(user.getCreatedAt()));
     }
 }
