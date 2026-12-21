@@ -124,19 +124,14 @@ function parsePagination(query) {
 }
 
 function parseOrderStatusFilter(query) {
-  const status = query.get('status')
-  if (status === null || status === '') return null
-  if (!ORDER_STATUSES.includes(status)) {
-    throw validation('订单状态不正确')
-  }
-  return status
+  return parseEnumFilter(query, 'status', ORDER_STATUSES, '订单状态')
 }
 
 function parseEnumFilter(query, name, allowed, label) {
   const value = query.get(name)
   if (value === null || value === '') return null
   if (!allowed.includes(value)) {
-    throw validation(`${label}参数不正确`)
+    throw validation(`${label}不正确`)
   }
   return value
 }
@@ -159,6 +154,10 @@ function paginate(items, page, size) {
     page,
     size,
   }
+}
+
+function newestFirst(left, right) {
+  return right.createdAt.localeCompare(left.createdAt) || right.id - left.id
 }
 
 function parseBody(body) {
@@ -516,10 +515,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     const status = parseOrderStatusFilter(query)
     if (status) orders = orders.filter((order) => order.status === status)
     const { page, size } = parsePagination(query)
-    const sorted = [...orders].sort(
-      (left, right) =>
-        right.createdAt.localeCompare(left.createdAt) || right.id - left.id,
-    )
+    const sorted = [...orders].sort(newestFirst)
     return paginate(
       sorted.map((order) => serializeOrder(state, order)),
       page,
@@ -731,10 +727,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
           user.nickname.toLowerCase().includes(lowered),
       )
     }
-    const sorted = [...users].sort(
-      (left, right) =>
-        right.createdAt.localeCompare(left.createdAt) || right.id - left.id,
-    )
+    const sorted = [...users].sort(newestFirst)
     return paginate(sorted.map(publicUser), page, size)
   }
 
@@ -747,11 +740,11 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     }
     const target = state.users.find((user) => user.id === id)
     if (!target) throw new MockApiError(404, 'USER_NOT_FOUND', '用户不存在')
-    if (target.role === 'ADMIN' && payload.status === 'DISABLED') {
+    if (target.role === 'ADMIN') {
       throw new MockApiError(
         409,
         'CANNOT_DISABLE_ADMIN',
-        '不能禁用管理员账号',
+        '不能修改管理员账号状态',
       )
     }
     target.status = payload.status
@@ -789,10 +782,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     const { page, size } = parsePagination(query)
     let orders = state.orders
     if (status) orders = orders.filter((order) => order.status === status)
-    const sorted = [...orders].sort(
-      (left, right) =>
-        right.createdAt.localeCompare(left.createdAt) || right.id - left.id,
-    )
+    const sorted = [...orders].sort(newestFirst)
     return paginate(
       sorted.map((order) => serializeOrder(state, order)),
       page,

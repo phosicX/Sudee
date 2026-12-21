@@ -1,48 +1,23 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { ridersApi } from '@/api/riders'
+import PaginationBar from '@/components/PaginationBar.vue'
+import { usePagedList } from '@/composables/usePagedList'
 import {
   ITEM_CATEGORY_LABELS,
   formatAmount,
   formatWeight,
 } from '@/utils/format'
-import { createRequestTracker } from '@/utils/request-tracker'
 
 const router = useRouter()
-const PAGE_SIZE = 10
-
-const items = ref([])
-const total = ref(0)
-const page = ref(1)
-const loading = ref(true)
-const error = ref('')
 const actionError = ref('')
 const grabbingId = ref(null)
-const tracker = createRequestTracker()
-
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
-
-async function load() {
-  const token = tracker.begin()
-  loading.value = true
-  error.value = ''
-  try {
-    const result = await ridersApi.listHall({
-      page: page.value,
-      size: PAGE_SIZE,
-    })
-    if (!tracker.isLatest(token)) return
-    items.value = result.items
-    total.value = result.total
-  } catch (err) {
-    if (!tracker.isLatest(token)) return
-    error.value = err.message || '订单大厅加载失败'
-  } finally {
-    if (tracker.isLatest(token)) loading.value = false
-  }
-}
+const { items, page, loading, error, totalPages, rangeText, load, goPage } =
+  usePagedList((params) => ridersApi.listHall(params), {
+    errorMessage: '订单大厅加载失败',
+  })
 
 async function grab(item) {
   actionError.value = ''
@@ -59,12 +34,6 @@ async function grab(item) {
   } finally {
     grabbingId.value = null
   }
-}
-
-function goPage(next) {
-  if (next < 1 || next > totalPages.value || next === page.value) return
-  page.value = next
-  load()
 }
 
 onMounted(load)
@@ -154,27 +123,13 @@ onMounted(load)
         </article>
       </div>
 
-      <div class="pagination">
-        <span>共 {{ total }} 笔待接单订单 · 第 {{ page }} / {{ totalPages }} 页</span>
-        <div class="pagination-actions">
-          <button
-            class="btn btn-secondary btn-sm"
-            type="button"
-            :disabled="page <= 1 || loading"
-            @click="goPage(page - 1)"
-          >
-            上一页
-          </button>
-          <button
-            class="btn btn-secondary btn-sm"
-            type="button"
-            :disabled="page >= totalPages || loading"
-            @click="goPage(page + 1)"
-          >
-            下一页
-          </button>
-        </div>
-      </div>
+      <PaginationBar
+        :page="page"
+        :total-pages="totalPages"
+        :range-text="rangeText"
+        :loading="loading"
+        @change="goPage"
+      />
     </template>
   </div>
 </template>

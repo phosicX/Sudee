@@ -1,39 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { createMockServer } from '../src/mock/server.js'
-
-function createTestServer(options = {}) {
-  const server = createMockServer(options)
-  const request = (method, url, { token, body, headers = {} } = {}) =>
-    server.handle({
-      method,
-      url,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
-      body,
-    })
-  return { server, request }
-}
-
-function createMemoryStorage() {
-  const data = new Map()
-  return {
-    getItem: (key) => (data.has(key) ? data.get(key) : null),
-    setItem: (key, value) => data.set(key, String(value)),
-    removeItem: (key) => data.delete(key),
-  }
-}
-
-const senderRegistration = {
-  phone: '13800000005',
-  password: '123456',
-  nickname: '新用户',
-  role: 'SENDER',
-  senderType: 'INDIVIDUAL',
-}
+import {
+  createMemoryStorage,
+  createOrder,
+  createPaidOrder,
+  createTestServer,
+  loginAs,
+  orderPayload,
+  senderRegistration,
+} from './helpers.js'
 
 test('注册寄件人后自动登录，并可通过 /auth/me 恢复当前用户', async () => {
   const { request } = createTestServer()
@@ -225,46 +201,6 @@ test('区域列表为公开接口并返回 8 个预置区域', async () => {
   assert.deepEqual(response.body.data[0], { id: 1, name: '中心区' })
   assert.deepEqual(response.body.data[7], { id: 8, name: '空港区' })
 })
-
-async function loginAs(request, phone, password = '123456') {
-  const response = await request('POST', '/api/v1/auth/login', {
-    body: { phone, password },
-  })
-  assert.equal(response.status, 200, `登录 ${phone} 应成功`)
-  return response.body.data.token
-}
-
-const orderPayload = {
-  pickupDistrictId: 1,
-  pickupAddress: '中心区人民路 88 号',
-  pickupContact: '张三',
-  pickupPhone: '13800000001',
-  deliveryDistrictId: 2,
-  deliveryAddress: '东城区建设街 12 号',
-  receiverName: '李四',
-  receiverPhone: '13900000001',
-  itemCategory: 'DOCUMENT',
-  itemDescription: '合同文件一份',
-  weightKg: 1.2,
-  note: '请轻拿轻放',
-}
-
-function createOrder(request, token, overrides = {}) {
-  return request('POST', '/api/v1/orders', {
-    token,
-    body: { ...orderPayload, ...overrides },
-  })
-}
-
-async function createPaidOrder(request, token, overrides = {}) {
-  const created = await createOrder(request, token, overrides)
-  assert.equal(created.status, 200)
-  const paid = await request('POST', `/api/v1/orders/${created.body.data.id}/pay`, {
-    token,
-  })
-  assert.equal(paid.status, 200)
-  return paid.body.data
-}
 
 test('询价只返回计价结果，按角色与区域校验', async () => {
   const { request } = createTestServer()

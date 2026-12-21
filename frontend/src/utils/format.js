@@ -43,26 +43,15 @@ export const ITEM_CATEGORY_LABELS = {
   OTHER: '其他',
 }
 
-export const ORDER_STATUS_OPTIONS = Object.entries(ORDER_STATUS_LABELS).map(
-  ([value, label]) => ({ value, label }),
-)
+function toOptions(labels) {
+  return Object.entries(labels).map(([value, label]) => ({ value, label }))
+}
 
-export const ITEM_CATEGORY_OPTIONS = Object.entries(ITEM_CATEGORY_LABELS).map(
-  ([value, label]) => ({ value, label }),
-)
-
-export const ROLE_OPTIONS = Object.entries(ROLE_LABELS).map(([value, label]) => ({
-  value,
-  label,
-}))
-
-export const RIDER_STATUS_OPTIONS = Object.entries(RIDER_STATUS_LABELS).map(
-  ([value, label]) => ({ value, label }),
-)
-
-export const USER_STATUS_OPTIONS = Object.entries(USER_STATUS_LABELS).map(
-  ([value, label]) => ({ value, label }),
-)
+export const ORDER_STATUS_OPTIONS = toOptions(ORDER_STATUS_LABELS)
+export const ITEM_CATEGORY_OPTIONS = toOptions(ITEM_CATEGORY_LABELS)
+export const ROLE_OPTIONS = toOptions(ROLE_LABELS)
+export const RIDER_STATUS_OPTIONS = toOptions(RIDER_STATUS_LABELS)
+export const USER_STATUS_OPTIONS = toOptions(USER_STATUS_LABELS)
 
 export function formatAmount(cents) {
   const value = Number(cents)

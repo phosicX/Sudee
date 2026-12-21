@@ -1,58 +1,29 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 
 import { adminApi } from '@/api/admin'
+import PaginationBar from '@/components/PaginationBar.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
+import { usePagedList } from '@/composables/usePagedList'
 import { RIDER_STATUS_OPTIONS } from '@/utils/format'
-import { createRequestTracker } from '@/utils/request-tracker'
-
-const PAGE_SIZE = 10
 
 const riderStatus = ref('PENDING')
-const page = ref(1)
-const data = ref({ items: [], total: 0, page: 1, size: PAGE_SIZE })
-const loading = ref(true)
-const error = ref('')
 const actionError = ref('')
 const actionMessage = ref('')
 const actingId = ref(null)
-const tracker = createRequestTracker()
-
-const totalPages = computed(() =>
-  Math.max(1, Math.ceil(data.value.total / PAGE_SIZE)),
-)
-const rangeText = computed(() => {
-  if (data.value.total === 0) return '共 0 条'
-  const start = (page.value - 1) * PAGE_SIZE + 1
-  const end = Math.min(data.value.total, page.value * PAGE_SIZE)
-  return `第 ${start}–${end} 条，共 ${data.value.total} 条`
-})
-
-async function load() {
-  const token = tracker.begin()
-  loading.value = true
-  error.value = ''
-  try {
-    const params = {
-      role: 'RIDER',
-      page: page.value,
-      size: PAGE_SIZE,
-    }
-    if (riderStatus.value) params.riderStatus = riderStatus.value
-    const result = await adminApi.listUsers(params)
-    if (!tracker.isLatest(token)) return
-    data.value = result
-  } catch (err) {
-    if (!tracker.isLatest(token)) return
-    error.value = err.message || '骑手列表加载失败'
-  } finally {
-    if (tracker.isLatest(token)) loading.value = false
-  }
-}
+const { items, page, loading, error, totalPages, rangeText, load, goPage, reloadFromFirstPage } =
+  usePagedList(
+    (params) =>
+      adminApi.listUsers({
+        ...params,
+        role: 'RIDER',
+        ...(riderStatus.value ? { riderStatus: riderStatus.value } : {}),
+      }),
+    { errorMessage: '骑手列表加载失败' },
+  )
 
 function onFilterChange() {
-  page.value = 1
-  load()
+  reloadFromFirstPage()
 }
 
 async function review(user, decision) {
@@ -71,12 +42,6 @@ async function review(user, decision) {
   } finally {
     actingId.value = null
   }
-}
-
-function goPage(next) {
-  if (next < 1 || next > totalPages.value || next === page.value) return
-  page.value = next
-  load()
 }
 
 onMounted(load)
@@ -140,13 +105,13 @@ onMounted(load)
           重试
         </button>
       </div>
-      <div v-else-if="data.items.length === 0" class="empty">
+      <div v-else-if="items.length === 0" class="empty">
         <div class="empty-title">暂无符合条件的骑手</div>
         <p>可以调整审核状态筛选，或稍后刷新。</p>
       </div>
       <template v-else>
         <div class="list">
-          <article v-for="user in data.items" :key="user.id" class="card">
+          <article v-for="user in items" :key="user.id" class="card">
             <div class="user-card-head">
               <div>
                 <div class="strong">{{ user.nickname }}</div>
@@ -188,27 +153,13 @@ onMounted(load)
           </article>
         </div>
 
-        <div class="pagination">
-          <span>{{ rangeText }} · 第 {{ page }} / {{ totalPages }} 页</span>
-          <div class="pagination-actions">
-            <button
-              class="btn btn-secondary btn-sm"
-              type="button"
-              :disabled="page <= 1 || loading"
-              @click="goPage(page - 1)"
-            >
-              上一页
-            </button>
-            <button
-              class="btn btn-secondary btn-sm"
-              type="button"
-              :disabled="page >= totalPages || loading"
-              @click="goPage(page + 1)"
-            >
-              下一页
-            </button>
-          </div>
-        </div>
+        <PaginationBar
+          :page="page"
+          :total-pages="totalPages"
+          :range-text="rangeText"
+          :loading="loading"
+          @change="goPage"
+        />
       </template>
     </section>
   </div>

@@ -16,14 +16,9 @@ const STEPS = [
   { key: 'COMPLETED', timeField: 'completedAt' },
 ].map((step) => ({ ...step, label: ORDER_STATUS_LABELS[step.key] }))
 
-const STATUS_INDEX = {
-  PENDING_PAYMENT: 0,
-  WAITING_RIDER: 1,
-  ACCEPTED: 2,
-  PICKED_UP: 3,
-  DELIVERED: 4,
-  COMPLETED: 5,
-}
+const STATUS_INDEX = Object.fromEntries(
+  STEPS.map((step, index) => [step.key, index]),
+)
 
 const currentStep = computed(() => STATUS_INDEX[props.order.status] ?? -1)
 

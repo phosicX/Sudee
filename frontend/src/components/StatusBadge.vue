@@ -15,72 +15,40 @@ const props = defineProps({
   value: { type: String, default: '' },
 })
 
-const labelMaps = {
-  order: ORDER_STATUS_LABELS,
-  payment: PAYMENT_STATUS_LABELS,
-  rider: RIDER_STATUS_LABELS,
-  senderType: SENDER_TYPE_LABELS,
-  role: ROLE_LABELS,
-  user: USER_STATUS_LABELS,
+const KIND_META = {
+  order: {
+    labels: ORDER_STATUS_LABELS,
+    tones: {
+      PENDING_PAYMENT: 'warning',
+      WAITING_RIDER: 'info',
+      ACCEPTED: 'primary',
+      PICKED_UP: 'primary',
+      DELIVERED: 'success',
+      COMPLETED: 'success',
+      CANCELLED: 'muted',
+    },
+  },
+  payment: {
+    labels: PAYMENT_STATUS_LABELS,
+    tones: { UNPAID: 'warning', PAID: 'success', REFUNDED: 'muted' },
+  },
+  rider: {
+    labels: RIDER_STATUS_LABELS,
+    tones: { PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger' },
+  },
+  senderType: { labels: SENDER_TYPE_LABELS, tones: {} },
+  role: { labels: ROLE_LABELS, tones: {} },
+  user: {
+    labels: USER_STATUS_LABELS,
+    tones: { ACTIVE: 'success', DISABLED: 'danger' },
+  },
 }
 
-const label = computed(() => labelMaps[props.kind]?.[props.value] ?? props.value ?? '—')
-
-const tone = computed(() => {
-  if (props.kind === 'order') {
-    switch (props.value) {
-      case 'PENDING_PAYMENT':
-        return 'warning'
-      case 'WAITING_RIDER':
-        return 'info'
-      case 'ACCEPTED':
-      case 'PICKED_UP':
-        return 'primary'
-      case 'DELIVERED':
-      case 'COMPLETED':
-        return 'success'
-      case 'CANCELLED':
-        return 'muted'
-      default:
-        return 'neutral'
-    }
-  }
-  if (props.kind === 'payment') {
-    switch (props.value) {
-      case 'UNPAID':
-        return 'warning'
-      case 'PAID':
-        return 'success'
-      case 'REFUNDED':
-        return 'muted'
-      default:
-        return 'neutral'
-    }
-  }
-  if (props.kind === 'rider') {
-    switch (props.value) {
-      case 'PENDING':
-        return 'warning'
-      case 'APPROVED':
-        return 'success'
-      case 'REJECTED':
-        return 'danger'
-      default:
-        return 'neutral'
-    }
-  }
-  if (props.kind === 'user') {
-    switch (props.value) {
-      case 'ACTIVE':
-        return 'success'
-      case 'DISABLED':
-        return 'danger'
-      default:
-        return 'neutral'
-    }
-  }
-  return 'neutral'
-})
+const meta = computed(() => KIND_META[props.kind])
+const label = computed(
+  () => meta.value?.labels?.[props.value] ?? props.value ?? '—',
+)
+const tone = computed(() => meta.value?.tones?.[props.value] ?? 'neutral')
 </script>
 
 <template>
