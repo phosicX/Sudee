@@ -88,6 +88,18 @@ test('注册骑手进入待审核状态，且注册参数按契约校验', async
   assert.equal(riderWithSenderType.body.code, 'VALIDATION_ERROR')
   assert.equal(riderWithSenderType.body.data, null)
 
+  const riderWithNullSenderType = await request('POST', '/api/v1/auth/register', {
+    body: {
+      phone: '13800000009',
+      password: '123456',
+      nickname: '新骑手',
+      role: 'RIDER',
+      senderType: null,
+    },
+  })
+  assert.equal(riderWithNullSenderType.status, 400)
+  assert.equal(riderWithNullSenderType.body.code, 'VALIDATION_ERROR')
+
   const admin = await request('POST', '/api/v1/auth/register', {
     body: {
       phone: '13800000008',
@@ -186,6 +198,22 @@ test('Mock 数据持久化后，新建服务实例仍能恢复登录态', async 
   })
   assert.equal(login.status, 200)
   assert.equal(login.body.data.user.nickname, senderRegistration.nickname)
+})
+
+test('Mock 持久化数据不包含明文密码字段', async () => {
+  const storage = createMemoryStorage()
+  const { request } = createTestServer({ storage })
+
+  const registered = await request('POST', '/api/v1/auth/register', {
+    body: senderRegistration,
+  })
+  assert.equal(registered.status, 200)
+
+  const raw = storage.getItem('sudee_mock_db')
+  assert.ok(raw)
+  assert.equal(raw.includes('"password":'), false)
+  assert.equal(raw.includes(senderRegistration.password), false)
+  assert.equal(raw.includes('"passwordHash":'), true)
 })
 
 test('区域列表为公开接口并返回 8 个预置区域', async () => {

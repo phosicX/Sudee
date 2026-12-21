@@ -11,24 +11,24 @@ const statusInfo = computed(() => {
   switch (status.value) {
     case 'PENDING':
       return {
-        title: '审核中',
+        title: '待审核',
         tone: 'is-warning',
         icon: '…',
-        text: '你的骑手申请正在等待管理员审核。审核通过后即可进入订单大厅抢单。',
+        text: '你的骑手申请正在审核中，请等待管理员审核。审核通过后即可进入订单大厅抢单。',
       }
     case 'REJECTED':
       return {
-        title: '审核未通过',
+        title: '已拒绝',
         tone: 'is-danger',
         icon: '!',
-        text: '很抱歉，你的骑手申请未通过审核。本期不支持重新申请。',
+        text: '很抱歉，你的骑手申请已被拒绝。本期不支持重新申请。',
       }
     case 'APPROVED':
       return {
-        title: '已通过审核',
+        title: '已通过',
         tone: 'is-success',
         icon: '✓',
-        text: '你可以进入订单大厅抢单，并查看自己的配送订单。',
+        text: '你已通过审核，可以进入订单大厅抢单，并查看自己的配送订单。',
       }
     default:
       return {

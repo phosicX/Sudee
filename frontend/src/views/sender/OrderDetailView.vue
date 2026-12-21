@@ -7,6 +7,7 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import { USE_MOCK } from '@/config'
 import {
   ITEM_CATEGORY_LABELS,
+  ORDER_STATUS_LABELS,
   formatAmount,
   formatWeight,
 } from '@/utils/format'
@@ -24,13 +25,13 @@ const cancelOpen = ref(false)
 const cancelReason = ref('')
 
 const STEPS = [
-  { key: 'PENDING_PAYMENT', label: '待支付', timeField: 'createdAt' },
-  { key: 'WAITING_RIDER', label: '待接单', timeField: 'paidAt' },
-  { key: 'ACCEPTED', label: '已接单', timeField: 'acceptedAt' },
-  { key: 'PICKED_UP', label: '配送中', timeField: 'pickedUpAt' },
-  { key: 'DELIVERED', label: '已送达', timeField: 'deliveredAt' },
-  { key: 'COMPLETED', label: '已完成', timeField: 'completedAt' },
-]
+  { key: 'PENDING_PAYMENT', timeField: 'createdAt' },
+  { key: 'WAITING_RIDER', timeField: 'paidAt' },
+  { key: 'ACCEPTED', timeField: 'acceptedAt' },
+  { key: 'PICKED_UP', timeField: 'pickedUpAt' },
+  { key: 'DELIVERED', timeField: 'deliveredAt' },
+  { key: 'COMPLETED', timeField: 'completedAt' },
+].map((step) => ({ ...step, label: ORDER_STATUS_LABELS[step.key] }))
 
 const STATUS_INDEX = {
   PENDING_PAYMENT: 0,

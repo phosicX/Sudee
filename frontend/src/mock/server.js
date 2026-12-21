@@ -1,6 +1,7 @@
 import {
   createSeedState,
   clearState,
+  hashPassword,
   loadState,
   saveState,
 } from './db.js'
@@ -331,7 +332,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
         throw validation('寄件人类型不正确')
       }
       senderType = payload.senderType
-    } else if (payload.senderType !== undefined && payload.senderType !== null) {
+    } else if (payload.senderType !== undefined) {
       throw validation('骑手注册不能传入寄件人类型')
     }
     if (state.users.some((user) => user.phone === phone)) {
@@ -341,7 +342,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     const user = {
       id: state.nextUserId++,
       phone,
-      password,
+      passwordHash: hashPassword(password),
       nickname,
       role: payload.role,
       senderType,
@@ -360,7 +361,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     const phone = requirePhone(payload.phone)
     const password = requirePassword(payload.password)
     const user = state.users.find((item) => item.phone === phone)
-    if (!user || user.password !== password) {
+    if (!user || user.passwordHash !== hashPassword(password)) {
       throw new MockApiError(401, 'INVALID_CREDENTIALS', '手机号或密码错误')
     }
     if (user.status === 'DISABLED') {
@@ -634,6 +635,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     requireRider(user)
     const order = findOrderById(id)
     requireRiderOwnership(user, order)
+    if (user.riderStatus !== 'APPROVED') throw forbidden()
     return pickupOrderFor(order)
   }
 
@@ -652,6 +654,7 @@ export function createMockServer({ storage = null, now = () => new Date() } = {}
     requireRider(user)
     const order = findOrderById(id)
     requireRiderOwnership(user, order)
+    if (user.riderStatus !== 'APPROVED') throw forbidden()
     return deliverOrderFor(order)
   }
 

@@ -1,15 +1,28 @@
 import { formatDateTime } from './time.js'
 
-export const MOCK_DB_VERSION = 1
+export const MOCK_DB_VERSION = 2
 export const MOCK_DB_STORAGE_KEY = 'sudee_mock_db'
 
 const SEED_PASSWORD = '123456'
+
+/**
+ * Mock 只用于本地演示，这里用简单哈希避免把明文密码写入 localStorage。
+ * 它不是安全哈希，不能用于真实账号系统。
+ */
+export function hashPassword(password) {
+  let hash = 2166136261
+  for (let index = 0; index < password.length; index += 1) {
+    hash ^= password.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return `mock-${(hash >>> 0).toString(16).padStart(8, '0')}`
+}
 
 function seedUser(id, phone, nickname, role, senderType, riderStatus, createdAt) {
   return {
     id,
     phone,
-    password: SEED_PASSWORD,
+    passwordHash: hashPassword(SEED_PASSWORD),
     nickname,
     role,
     senderType,
@@ -20,7 +33,10 @@ function seedUser(id, phone, nickname, role, senderType, riderStatus, createdAt)
   }
 }
 
-/** 与 docs/spec/data-model.md 第 5 节保持一致的演示账号与初始状态。 */
+/**
+ * 与 docs/spec/data-model.md 第 5 节保持一致的演示账号与初始状态。
+ * 浏览器环境会把 Mock 状态持久化到 localStorage，以便刷新后恢复登录态与订单。
+ */
 export function createSeedState(now = new Date()) {
   const createdAt = formatDateTime(now)
   return {

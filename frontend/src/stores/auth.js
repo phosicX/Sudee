@@ -56,8 +56,11 @@ export const useAuthStore = defineStore('auth', () => {
       }
       try {
         user.value = await authApi.me()
-      } catch {
-        clearSession()
+      } catch (error) {
+        // 只有鉴权失败才清除登录态；启动时的临时网络错误保留 token，刷新后可重试。
+        if (error?.status === 401 || error?.status === 403) {
+          clearSession()
+        }
       } finally {
         restored.value = true
         restorePromise = null
