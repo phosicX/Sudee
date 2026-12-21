@@ -20,12 +20,12 @@ public record OrderHallItemDto(
         int totalAmount,
         String createdAt) {
 
-    public static OrderHallItemDto from(Order order) {
+    public static OrderHallItemDto from(OrderHallProjection order) {
         return new OrderHallItemDto(
                 order.getId(),
                 order.getStatus(),
-                DistrictDto.from(order.getPickupDistrict()),
-                DistrictDto.from(order.getDeliveryDistrict()),
+                new DistrictDto(order.getPickupDistrictId(), order.getPickupDistrictName()),
+                new DistrictDto(order.getDeliveryDistrictId(), order.getDeliveryDistrictName()),
                 order.getDistanceKm(),
                 order.getWeightKg(),
                 order.getItemCategory(),

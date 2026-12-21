@@ -37,7 +37,7 @@ public class RiderService {
         Pageable pageable = PageSupport.pageable(page, size,
                 Sort.by(Sort.Direction.ASC, "createdAt", "id"));
         return PageSupport.toPageData(
-                orderRepository.findByStatus(OrderStatus.WAITING_RIDER, pageable),
+                orderRepository.findHallProjections(OrderStatus.WAITING_RIDER, pageable),
                 OrderHallItemDto::from);
     }
 
@@ -103,7 +103,7 @@ public class RiderService {
     }
 
     private void requireAssignedRider(Order order, AuthUser user) {
-        if (order.getRider() == null || !order.getRider().getId().equals(user.id())) {
+        if (!order.isAssignedTo(user.id())) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
     }

@@ -306,4 +306,12 @@ public class Order {
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
+
+    public boolean isOwnedBy(Long userId) {
+        return sender.getId().equals(userId);
+    }
+
+    public boolean isAssignedTo(Long userId) {
+        return rider != null && rider.getId().equals(userId);
+    }
 }

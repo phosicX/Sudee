@@ -193,8 +193,8 @@ public class OrderService {
     private boolean canView(AuthUser user, Order order) {
         return switch (user.role()) {
             case ADMIN -> true;
-            case SENDER -> order.getSender().getId().equals(user.id());
-            case RIDER -> order.getRider() != null && order.getRider().getId().equals(user.id());
+            case SENDER -> order.isOwnedBy(user.id());
+            case RIDER -> order.isAssignedTo(user.id());
         };
     }
 
@@ -205,7 +205,7 @@ public class OrderService {
     }
 
     private void requireOwnership(Order order, AuthUser user) {
-        if (!order.getSender().getId().equals(user.id())) {
+        if (!order.isOwnedBy(user.id())) {
             throw new ApiException(ErrorCode.FORBIDDEN);
         }
     }

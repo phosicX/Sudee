@@ -662,24 +662,18 @@ class OrderApiTest {
 
     private void postQuoteExpectError(String token, String body, int expectedStatus, String expectedCode)
             throws Exception {
-        mockMvc.perform(post("/api/v1/orders/quote")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().is(expectedStatus))
-                .andExpect(jsonPath("$.code").value(expectedCode))
-                .andExpect(jsonPath("$.data").value(nullValue()));
+        errorOf(post("/api/v1/orders/quote")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body), expectedStatus, expectedCode);
     }
 
     private void postCreateExpectError(String token, String body, int expectedStatus, String expectedCode)
             throws Exception {
-        mockMvc.perform(post("/api/v1/orders")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().is(expectedStatus))
-                .andExpect(jsonPath("$.code").value(expectedCode))
-                .andExpect(jsonPath("$.data").value(nullValue()));
+        errorOf(post("/api/v1/orders")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body), expectedStatus, expectedCode);
     }
 
     private void errorOf(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,

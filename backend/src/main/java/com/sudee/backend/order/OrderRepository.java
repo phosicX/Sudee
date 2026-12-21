@@ -19,7 +19,20 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Page<Order> findByRider_IdAndStatus(Long riderId, OrderStatus status, Pageable pageable);
 
-    Page<Order> findByStatus(OrderStatus status, Pageable pageable);
+    @Query("""
+            select o.id as id, o.status as status,
+                   o.pickupDistrict.id as pickupDistrictId, o.pickupDistrict.name as pickupDistrictName,
+                   o.deliveryDistrict.id as deliveryDistrictId, o.deliveryDistrict.name as deliveryDistrictName,
+                   o.distanceKm as distanceKm, o.weightKg as weightKg,
+                   o.itemCategory as itemCategory, o.itemDescription as itemDescription,
+                   o.expectedPickupTime as expectedPickupTime, o.totalAmount as totalAmount,
+                   o.createdAt as createdAt
+            from Order o
+            where o.status = :status
+            """)
+    Page<OrderHallProjection> findHallProjections(
+            @Param("status") OrderStatus status,
+            Pageable pageable);
 
     @Query("select count(o) from Order o where o.rider.id = :riderId and o.status = :status")
     long countByRiderIdAndStatus(@Param("riderId") Long riderId, @Param("status") OrderStatus status);
