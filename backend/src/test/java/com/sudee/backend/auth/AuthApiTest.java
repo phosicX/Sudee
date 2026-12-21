@@ -213,6 +213,8 @@ class AuthApiTest {
     void meWithValidTokenReturnsCurrentUser() throws Exception {
         User user = user(1L, Role.SENDER, SenderType.INDIVIDUAL, null, UserStatus.ACTIVE);
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(authService.me(1L)).thenReturn(new UserDto(1L, "13800000001", "张三", Role.SENDER,
+                SenderType.INDIVIDUAL, null, UserStatus.ACTIVE, "2026-01-01 12:00:00"));
 
         mockMvc.perform(get("/api/v1/auth/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.generateToken(1L)))
@@ -248,6 +250,19 @@ class AuthApiTest {
                 .andExpect(jsonPath("$.code").value("ACCOUNT_DISABLED"))
                 .andExpect(jsonPath("$.message").value("账号已被禁用"))
                 .andExpect(jsonPath("$.data").value(nullValue()));
+    }
+
+    @Test
+    void registerWithoutJsonContentTypeReturnsValidationError() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .content("""
+                                {"phone":"13800000005","password":"123456","nickname":"新用户",\
+                                "role":"SENDER","senderType":"INDIVIDUAL"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data").value(nullValue()));
+        verify(authService, never()).register(any());
     }
 
     @Test

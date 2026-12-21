@@ -69,6 +69,12 @@ public class AuthService {
         return new AuthData(jwtService.generateToken(user.getId()), UserDto.from(user));
     }
 
+    public UserDto me(Long userId) {
+        return userRepository.findById(userId)
+                .map(UserDto::from)
+                .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
+    }
+
     private void validateRegistration(RegisterRequest request) {
         if (request.role() == Role.ADMIN) {
             throw new ApiException(ErrorCode.VALIDATION_ERROR, "参数校验失败：不能注册管理员账号");

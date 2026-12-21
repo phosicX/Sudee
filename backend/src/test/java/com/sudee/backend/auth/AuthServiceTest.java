@@ -15,6 +15,7 @@ import com.sudee.backend.user.RiderStatus;
 import com.sudee.backend.user.Role;
 import com.sudee.backend.user.SenderType;
 import com.sudee.backend.user.User;
+import com.sudee.backend.user.UserDto;
 import com.sudee.backend.user.UserRepository;
 import com.sudee.backend.user.UserStatus;
 import java.time.LocalDateTime;
@@ -204,6 +205,28 @@ class AuthServiceTest {
                 () -> authService.login(new LoginRequest("13800000001", "wrong-password")));
 
         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS);
+    }
+
+    @Test
+    void meReturnsCurrentUser() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user(1L, UserStatus.ACTIVE)));
+
+        UserDto result = authService.me(1L);
+
+        assertThat(result.id()).isEqualTo(1L);
+        assertThat(result.phone()).isEqualTo("13800000001");
+        assertThat(result.nickname()).isEqualTo("张三");
+        assertThat(result.role()).isEqualTo(Role.SENDER);
+        assertThat(result.createdAt()).isEqualTo("2026-01-01 12:00:00");
+    }
+
+    @Test
+    void meWithUnknownUserIsRejected() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ApiException exception = assertThrows(ApiException.class, () -> authService.me(99L));
+
+        assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.USER_NOT_FOUND);
     }
 
     private User user(long id, UserStatus status) {

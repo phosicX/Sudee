@@ -2,6 +2,7 @@
 -- 8 个区域（固定 id 1–8）与 5 个演示账号；所有演示账号初始密码为 123456（BCrypt 哈希）。
 
 SET NAMES utf8mb4;
+SET time_zone = '+08:00';
 
 USE `sudee`;
 

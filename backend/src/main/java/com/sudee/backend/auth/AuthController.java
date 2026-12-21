@@ -33,6 +33,6 @@ public class AuthController {
 
     @GetMapping("/me")
     public ApiResponse<UserDto> me(@AuthenticationPrincipal AuthUser user) {
-        return ApiResponse.ok(UserDto.from(user));
+        return ApiResponse.ok(authService.me(user.id()));
     }
 }

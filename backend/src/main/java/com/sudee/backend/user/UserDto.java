@@ -1,6 +1,5 @@
 package com.sudee.backend.user;
 
-import com.sudee.backend.security.AuthUser;
 import java.time.format.DateTimeFormatter;
 
 public record UserDto(
@@ -25,17 +24,5 @@ public record UserDto(
                 user.getRiderStatus(),
                 user.getStatus(),
                 user.getCreatedAt() == null ? null : TIME_FORMAT.format(user.getCreatedAt()));
-    }
-
-    public static UserDto from(AuthUser user) {
-        return new UserDto(
-                user.id(),
-                user.phone(),
-                user.nickname(),
-                user.role(),
-                user.senderType(),
-                user.riderStatus(),
-                user.status(),
-                user.createdAt() == null ? null : TIME_FORMAT.format(user.createdAt()));
     }
 }

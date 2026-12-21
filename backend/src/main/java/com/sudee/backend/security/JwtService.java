@@ -63,8 +63,4 @@ public class JwtService {
                 .getPayload();
         return Long.valueOf(claims.getSubject());
     }
-
-    public Duration getExpiration() {
-        return expiration;
-    }
 }

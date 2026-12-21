@@ -20,9 +20,7 @@ public enum ErrorCode {
     ORDER_ALREADY_TAKEN(HttpStatus.CONFLICT, "订单已被抢或已取消"),
     RIDER_NOT_PENDING(HttpStatus.CONFLICT, "该骑手不是待审核状态"),
     CANNOT_DISABLE_ADMIN(HttpStatus.CONFLICT, "不能禁用管理员账号"),
-    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误"),
-    NOT_FOUND(HttpStatus.NOT_FOUND, "资源不存在"),
-    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持");
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误");
 
     private final HttpStatus httpStatus;
     private final String message;
