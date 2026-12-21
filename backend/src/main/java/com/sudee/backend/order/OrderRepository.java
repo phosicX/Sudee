@@ -19,6 +19,13 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Page<Order> findByRider_IdAndStatus(Long riderId, OrderStatus status, Pageable pageable);
 
+    Page<Order> findByStatus(OrderStatus status, Pageable pageable);
+
+    long countByStatus(OrderStatus status);
+
+    @Query("select coalesce(sum(o.totalAmount), 0) from Order o where o.paymentStatus = :status")
+    long sumTotalAmountByPaymentStatus(@Param("status") PaymentStatus status);
+
     @Query("""
             select o.id as id, o.status as status,
                    o.pickupDistrict.id as pickupDistrictId, o.pickupDistrict.name as pickupDistrictName,
@@ -174,5 +181,50 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             @Param("nextStatus") OrderStatus nextStatus,
             @Param("expectedPaymentStatus") PaymentStatus expectedPaymentStatus,
             @Param("nextPaymentStatus") PaymentStatus nextPaymentStatus,
+            @Param("now") LocalDateTime now);
+
+    default int cancelUnpaidByAdminOrder(
+            Long id, OrderStatus expectedStatus, User cancelledBy, String reason, LocalDateTime now) {
+        return cancelUnpaidByAdminOrderUpdate(id, expectedStatus, OrderStatus.CANCELLED,
+                cancelledBy, reason, PaymentStatus.UNPAID, now);
+    }
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Order o
+            set o.status = :nextStatus, o.cancelledAt = :now, o.cancelledBy = :cancelledBy,
+                o.cancelReason = :reason, o.updatedAt = :now
+            where o.id = :id and o.status = :expectedStatus and o.paymentStatus = :expectedPaymentStatus
+            """)
+    int cancelUnpaidByAdminOrderUpdate(
+            @Param("id") Long id,
+            @Param("expectedStatus") OrderStatus expectedStatus,
+            @Param("nextStatus") OrderStatus nextStatus,
+            @Param("cancelledBy") User cancelledBy,
+            @Param("reason") String reason,
+            @Param("expectedPaymentStatus") PaymentStatus expectedPaymentStatus,
+            @Param("now") LocalDateTime now);
+
+    default int cancelPaidByAdminOrder(
+            Long id, OrderStatus expectedStatus, User cancelledBy, String reason, LocalDateTime now) {
+        return cancelPaidByAdminOrderUpdate(id, expectedStatus, OrderStatus.CANCELLED,
+                PaymentStatus.PAID, PaymentStatus.REFUNDED, cancelledBy, reason, now);
+    }
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Order o
+            set o.status = :nextStatus, o.paymentStatus = :nextPaymentStatus, o.refundedAt = :now,
+                o.cancelledAt = :now, o.cancelledBy = :cancelledBy, o.cancelReason = :reason, o.updatedAt = :now
+            where o.id = :id and o.status = :expectedStatus and o.paymentStatus = :expectedPaymentStatus
+            """)
+    int cancelPaidByAdminOrderUpdate(
+            @Param("id") Long id,
+            @Param("expectedStatus") OrderStatus expectedStatus,
+            @Param("nextStatus") OrderStatus nextStatus,
+            @Param("expectedPaymentStatus") PaymentStatus expectedPaymentStatus,
+            @Param("nextPaymentStatus") PaymentStatus nextPaymentStatus,
+            @Param("cancelledBy") User cancelledBy,
+            @Param("reason") String reason,
             @Param("now") LocalDateTime now);
 }

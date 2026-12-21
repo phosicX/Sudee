@@ -169,6 +169,49 @@ public class OrderService {
         return OrderDto.from(findOrder(id));
     }
 
+    @Transactional(readOnly = true)
+    public PageData<OrderDto> adminList(OrderStatus status, int page, int size) {
+        Pageable pageable = PageSupport.pageable(page, size,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        Page<Order> orders = status == null
+                ? orderRepository.findAll(pageable)
+                : orderRepository.findByStatus(status, pageable);
+        return PageSupport.toPageData(orders, OrderDto::from);
+    }
+
+    @Transactional
+    public OrderDto adminCancel(AuthUser admin, Long id, AdminCancelOrderRequest request) {
+        if (admin.role() != Role.ADMIN) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
+        Order order = findOrder(id);
+        if (order.getStatus() == OrderStatus.COMPLETED
+                || order.getStatus() == OrderStatus.CANCELLED
+                || order.getPaymentStatus() == PaymentStatus.REFUNDED) {
+            throw new ApiException(ErrorCode.ORDER_STATE_CONFLICT);
+        }
+        String reason = request == null ? null : request.reason();
+        if (reason == null || reason.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION_ERROR, "参数校验失败：取消原因不能为空");
+        }
+        User adminUser = userRepository.findById(admin.id())
+                .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
+
+        LocalDateTime now = TimeFormat.now();
+        int updated;
+        if (order.getPaymentStatus() == PaymentStatus.PAID) {
+            updated = orderRepository.cancelPaidByAdminOrder(id, order.getStatus(), adminUser, reason, now);
+        } else if (order.getPaymentStatus() == PaymentStatus.UNPAID) {
+            updated = orderRepository.cancelUnpaidByAdminOrder(id, order.getStatus(), adminUser, reason, now);
+        } else {
+            throw new ApiException(ErrorCode.ORDER_STATE_CONFLICT);
+        }
+        if (updated == 0) {
+            throw new ApiException(ErrorCode.ORDER_STATE_CONFLICT);
+        }
+        return OrderDto.from(findOrder(id));
+    }
+
     private LocalDateTime parseExpectedPickupTime(String value, LocalDateTime now) {
         if (value == null) {
             return null;
